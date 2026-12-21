@@ -235,6 +235,20 @@ static void testRetryFsMode(void)
 	CHECK(launcherRetryFsMode(NULL, false) == NULL);
 }
 
+// The setting rule `darling status` reports the reason with, and that the mode selection uses.
+static void testSettingEnabled(void)
+{
+	CHECK(launcherSettingEnabled("1"));
+	CHECK(launcherSettingEnabled("true"));
+	CHECK(launcherSettingEnabled("True"));
+	CHECK(!launcherSettingEnabled("0"));
+	CHECK(!launcherSettingEnabled(""));
+	CHECK(!launcherSettingEnabled(NULL));
+	CHECK(launcherSelectMode(false, "1", "1", false) == LAUNCHER_MODE_NONROOT);
+	CHECK(launcherSelectMode(false, "0", "1", false) == LAUNCHER_MODE_ROOTLESS);
+	CHECK(launcherSelectMode(false, "nonsense", "nonsense", true) == LAUNCHER_MODE_NONROOT);
+}
+
 int main(void)
 {
 	testPrivilege();
@@ -245,6 +259,7 @@ int main(void)
 	testRetryFsMode();
 	testDescendants();
 	testServerMode();
+	testSettingEnabled();
 	if (g_failures == 0)
 		printf("all passed\n");
 	return g_failures != 0;
