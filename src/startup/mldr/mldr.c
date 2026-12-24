@@ -345,11 +345,14 @@ static void arm64_reexec(const char* filename, char** argv, char** envp, struct 
 	size_t envc = 0;
 	while (envp[envc])
 		envc++;
-	char** nenv = malloc((envc + 3) * sizeof(char*));
+	char** nenv = malloc((envc + 6) * sizeof(char*));
 	size_t k = 0;
+	bool malloc_env = false;
 	for (size_t i = 0; i < envc; i++) {
 		if (strncmp(envp[i], "X86SIM_A64_EXE=", sizeof("X86SIM_A64_EXE=") - 1) == 0 || strncmp(envp[i], "X86SIM_A64_JIT=", sizeof("X86SIM_A64_JIT=") - 1) == 0)
 			continue;
+		if (strncmp(envp[i], "Malloc", 6) == 0)
+			malloc_env = true;
 		if (strncmp(envp[i], "DYLD_", 5) == 0) {
 			char* r = malloc(strlen(envp[i]) + sizeof("X86SIM_A64_"));
 			strcpy(r, "X86SIM_A64_");
@@ -364,6 +367,16 @@ static void arm64_reexec(const char* filename, char** argv, char** envp, struct 
 	nenv[k] = malloc(strlen(jit) + sizeof("X86SIM_A64_JIT="));
 	strcpy(nenv[k], "X86SIM_A64_JIT=");
 	strcat(nenv[k++], jit);
+	// Darling's own malloc serves only the libraries on this side of the translator, which allocate little: one magazine,
+	// not one per CPU. Each has regions of its own (1 and 8 MB of address space, a few pages of memory), so how many a
+	// process got, and with that where everything after them lies, was up to the CPUs it happened to start on.
+	// ("crash" is what it does anyway unless stderr is a terminal, where it would say that it read the other two.)
+	// Not where the environment tells malloc something already. libarm64jit keeps these from the guest's environment.
+	if (!malloc_env) {
+		nenv[k++] = "MallocMaxMagazines=1";
+		nenv[k++] = "MallocMaxMediumMagazines=1";
+		nenv[k++] = "MallocDebugReport=crash";
+	}
 	nenv[k] = NULL;
 
 	// argv[1..] are the program's argv in both invocation forms ("mldr!file argv0 ..." and "mldr file ...")
