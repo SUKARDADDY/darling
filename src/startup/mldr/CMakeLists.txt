@@ -165,6 +165,18 @@ else()
 	target_link_libraries(mldr PRIVATE -lrt -ldl mldr_dserver_rpc -lm)
 endif()
 
+# Every guest process runs in mldr, and its tables of host library signatures (emu/hostlib/gen, ~870 KB of .data.rel.ro)
+# are full of pointers: in a position-independent program ld.so relocates them, a private copy in every process, even
+# where all of them load at the same address. Linked for the address Linux gives a PIE on x86-64 without address space
+# randomization nothing is written, and all processes share the file's pages. Only mldr itself is at a fixed address with
+# that: the objects stay position-independent, and libraries, heap, stack and the guest are placed as before.
+# (-pie for the compiler driver: its startup files are position-independent too. --no-relax: GNU ld would turn loads from
+# the GOT into 32-bit constants, which cannot hold these addresses.)
+if (CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86[-_]64|AMD64|amd64)$")
+	set_target_properties(mldr PROPERTIES POSITION_INDEPENDENT_CODE ON)
+	target_link_options(mldr PRIVATE -pie -Wl,-no-pie,-Ttext-segment=0x555555554000,--no-relax)
+endif()
+
 install(TARGETS mldr DESTINATION libexec/darling/usr/libexec/darling)
 install(PROGRAMS $<TARGET_FILE:mldr> DESTINATION libexec/darling/bin)
 
